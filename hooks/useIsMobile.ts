@@ -4,8 +4,8 @@ import { useSyncExternalStore } from "react";
 
 // Mobile breakpoint shared with app/globals.css (max-width: 640px).
 const MOBILE_QUERY = "(max-width: 640px)";
-// Narrow phones keep secondary toolbar actions behind the More button.
-const NARROW_MOBILE_QUERY = "(max-width: 480px)";
+// Phones keep secondary toolbar actions in a popover below the top bar.
+const NARROW_MOBILE_QUERY = "(max-width: 640px)";
 // Touch-sized rows: a phone, or any screen whose pointer is a finger. The
 // row-size switch of app/globals.css (--row-height and the rest).
 export const TOUCH_ROWS_QUERY = "(max-width: 640px), (pointer: coarse)";

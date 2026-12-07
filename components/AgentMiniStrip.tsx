@@ -3,6 +3,7 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useHorizontalStrip } from "@/hooks/useHorizontalStrip";
 import { useI18n } from "@/hooks/useI18n";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { sideChatTitle } from "@/lib/session-family";
 import type { SessionInfo } from "@/lib/types";
 import { AgentKindIcon, StatusIcon, subagentTitle } from "./AgentSessionPanel";
@@ -32,6 +33,7 @@ const LOCK_FOCUS_KEY = "\0lock";
  */
 export function AgentMiniStrip({ rootSession, members, selectedSessionId, runningSessionIds, onSelectSession, locked, onToggleLock }: Props) {
   const { t } = useI18n();
+  const isMobile = useIsMobile();
   const toolbarRef = useRef<HTMLDivElement>(null);
   // Only the members scroll (hidden scrollbar, wheel, current chip kept in view): the way back stays put.
   const scrollerRef = useHorizontalStrip<HTMLDivElement>('[aria-current="true"]', `${members.length}\n${selectedSessionId}`);
@@ -129,16 +131,19 @@ export function AgentMiniStrip({ rootSession, members, selectedSessionId, runnin
         })}
       </div>
       <span aria-hidden="true" style={{ width: 1, height: 16, flexShrink: 0, background: "var(--border)" }} />
-      <LockToggle
-        locked={locked}
-        iconSize={14}
-        onClick={onToggleLock}
-        onFocus={() => setFocusedId(LOCK_FOCUS_KEY)}
-        aria-label={t("agentSwitcher.lockStrip")}
-        title={locked ? t("agentSwitcher.unlockStrip") : t("agentSwitcher.lockStrip")}
-        tabIndex={tabStopId === LOCK_FOCUS_KEY ? 0 : -1}
-        style={{ flexShrink: 0, width: 24, height: 24, borderRadius: 6 }}
-      />
+      {/* A phone always shows this strip on the main agent too, so the padlock would have nothing to switch. */}
+      {!isMobile && (
+        <LockToggle
+          locked={locked}
+          iconSize={14}
+          onClick={onToggleLock}
+          onFocus={() => setFocusedId(LOCK_FOCUS_KEY)}
+          aria-label={t("agentSwitcher.lockStrip")}
+          title={locked ? t("agentSwitcher.unlockStrip") : t("agentSwitcher.lockStrip")}
+          tabIndex={tabStopId === LOCK_FOCUS_KEY ? 0 : -1}
+          style={{ flexShrink: 0, width: 24, height: 24, borderRadius: 6 }}
+        />
+      )}
     </div>
   );
 }

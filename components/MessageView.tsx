@@ -32,6 +32,7 @@ import type { WrittenFile } from "@/lib/turn-written-files";
 import type { FileLinkTarget } from "@/lib/file-links";
 import { parseSkillExpansion, skillExpansionToCommand } from "@/lib/slash-display";
 import type { SubagentToolDetails } from "@/lib/subagent-extension";
+import { isSubagentNotificationType, stripSubagentNotificationPrefix } from "@/lib/subagent-notification";
 import { CODEMODE_TOOL_NAME, codemodeCalls, codemodeScript, codemodeScriptPreview, stripCodemodeHeader } from "@/lib/codemode-view";
 import { CodemodeCallList } from "./CodemodeToolView";
 import { PluginToolCard } from "./PluginToolCard";
@@ -383,6 +384,10 @@ export const MessageView = memo(function MessageView({ message, isStreaming, too
   if (message.role === "custom") {
     if ((message as CustomMessage).customType === "compaction") {
       return <CompactionMessageView message={message as CustomMessage} />;
+    }
+    const customType = (message as CustomMessage).customType;
+    if (isSubagentNotificationType(customType)) {
+      return <SubagentNotificationView message={message as CustomMessage} cwd={cwd} onOpenFile={onOpenFile} />;
     }
     return <CustomMessageView message={message as CustomMessage} cwd={cwd} onOpenFile={onOpenFile} />;
   }
@@ -2073,6 +2078,97 @@ function CompactionFileList({ title, files }: { title: string; files: string[] }
 export function customMessagePreview(text: string): string {
   return sliceText(text, 0, 300).replace(/\s+/g, " ").trim();
 }
+
+/**
+ * A background subagent's report, as the card the parent session reads it in. The message's own
+ * text starts with the marker that tells the model this is not the user speaking, and its details
+ * are `SubagentToolDetails`; neither belongs on screen, so this draws the report itself, the
+ * run's status, and nothing else.
+ */
+function SubagentNotificationView({ message, cwd, onOpenFile }: { message: CustomMessage; cwd?: string; onOpenFile?: (filePath: string, target?: FileLinkTarget) => void }) {
+  const { t } = useI18n();
+  const [expanded, setExpanded] = useState(true);
+  const details = isSubagentToolDetails(message.details) ? message.details : null;
+  const text = stripSubagentNotificationPrefix(getMessageText(message.content));
+  const images = getMessageImages(message.content);
+  const failed = details?.status === "failed" || details?.status === "aborted" || details?.status === "interrupted";
+  const statusText = details ? t(`subagent.status.${details.status}`) : null;
+  const label = details?.description || details?.profile || t("subagent.report");
+
+  return (
+    <div style={{ marginBottom: 16 }}>
+      <div
+        style={{
+          border: "1px solid var(--border)",
+          borderRadius: 8,
+          overflow: "hidden",
+          background: "var(--bg)",
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            width: "100%",
+            minWidth: 0,
+            padding: "7px 10px",
+            border: "none",
+            borderBottom: expanded ? "1px solid var(--border)" : "none",
+            background: "var(--bg-panel)",
+            color: "var(--text-muted)",
+            cursor: "pointer",
+            fontSize: 12,
+            textAlign: "left",
+          }}
+        >
+          <span style={{ color: "var(--text-muted)", fontFamily: "var(--font-mono)", fontSize: 11, fontWeight: 650, flexShrink: 0 }}>
+            {t("subagent.report")}
+          </span>
+          <span style={{ color: "var(--text-dim)", fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0, flex: 1 }}>
+            {label}
+          </span>
+          {statusText && (
+            <span style={{ color: failed ? "var(--danger)" : "var(--success)", fontSize: 11, flexShrink: 0 }}>
+              {statusText}
+            </span>
+          )}
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="var(--text-dim)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0, transform: expanded ? "rotate(180deg)" : "none", transition: "transform 0.15s" }}>
+            <polyline points="2 3.5 5 6.5 8 3.5" />
+          </svg>
+        </button>
+
+        {expanded && (
+          <div style={{ padding: "6px 9px" }}>
+            {images.length > 0 && (
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: text ? 8 : 0 }}>
+                {images.map((img, i) => {
+                  const src = imageSrc(img);
+                  if (!src) return null;
+                  return (
+                    <ImagePreview key={i} src={src}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={src}
+                        alt=""
+                        style={{ maxWidth: 240, maxHeight: 240, borderRadius: 6, objectFit: "contain", display: "block", border: "1px solid var(--border)" }}
+                      />
+                    </ImagePreview>
+                  );
+                })}
+              </div>
+            )}
+            {text
+              ? <MarkdownBody className="markdown-custom-message" keepTextLayout cwd={cwd} onOpenFile={onOpenFile}>{text}</MarkdownBody>
+              : <span style={{ color: "var(--text-dim)", fontSize: 12 }}>{t("subagent.noReport")}</span>}
+          </div>
+        )}
+      </div>
+    </div>
+  );}
 
 function CustomMessageView({ message, cwd, onOpenFile }: { message: CustomMessage; cwd?: string; onOpenFile?: (filePath: string, target?: FileLinkTarget) => void }) {
   const { t } = useI18n();

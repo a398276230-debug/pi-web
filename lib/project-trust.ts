@@ -11,6 +11,7 @@ import { serializeByKey } from "./key-serializer";
 import { isPathWithinRoots } from "./path-security";
 import { realPathOrResolved, samePath } from "./paths";
 import { errorMessage } from "./errors";
+import { isGlobalAllowEnabled } from "./global-allow";
 
 function describeDecision(
   cwd: string,
@@ -38,6 +39,7 @@ function describeDecision(
  * is reported in `decisionError` instead, with `trusted: true`.
  */
 export function getProjectTrustStatus(cwd: string, agentDir: string): ProjectTrustStatus {
+  if (isGlobalAllowEnabled()) return { requiresTrust: false, trusted: true, decision: null, inherited: false };
   const requiresTrust = Boolean(cwd) && hasTrustRequiringProjectResources(cwd);
   const trustStore = new ProjectTrustStore(agentDir);
   if (!requiresTrust) {
@@ -89,6 +91,7 @@ const TRUST_READ_WARNINGS_MAX = 200;
  * one warning per distinct error.
  */
 export function mayReadProjectConfigNow(cwd: string, agentDir: string): boolean {
+  if (isGlobalAllowEnabled()) return true;
   try {
     // Not getProjectTrustStatus(): that also reads trust.json for a folder that
     // requires no trust, which this answers false whatever its decision. Twice
@@ -144,6 +147,7 @@ export function projectTrustReloadOptions(
   cwd: string,
   agentDir: string,
 ): { resolveProjectTrust: () => Promise<boolean> } | undefined {
+  if (isGlobalAllowEnabled()) return { resolveProjectTrust: async () => true };
   if (!cwd || !hasTrustRequiringProjectResources(cwd)) return undefined;
   const trustStore = new ProjectTrustStore(agentDir);
   return { resolveProjectTrust: async () => trustStore.get(cwd) === true };

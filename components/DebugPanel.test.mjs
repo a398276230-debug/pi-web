@@ -16,11 +16,14 @@ const { focusIfLost } = await jiti.import("@/lib/stacked-dialog.ts");
 const { enLocale } = await jiti.import("@/lib/i18n/messages/en.ts");
 const { zhCNLocale } = await jiti.import("@/lib/i18n/messages/zh-CN.ts");
 const { interpolateMessage } = await jiti.import("@/lib/i18n/format.ts");
-const panelSource = await readFile(new URL("./DebugPanel.tsx", import.meta.url), "utf8");
-const panelCss = await readFile(new URL("../app/debug-panel.css", import.meta.url), "utf8");
-const shellSource = await readFile(new URL("./AppShell.tsx", import.meta.url), "utf8");
+const readSource = async (path) => (await readFile(path, "utf8")).replace(/\r\n/g, "\n");
+const panelSource = await readSource(new URL("./DebugPanel.tsx", import.meta.url));
+const panelCss = await readSource(new URL("../app/debug-panel.css", import.meta.url));
+const shellSource = await readSource(new URL("./AppShell.tsx", import.meta.url));
+const shellCss = await readSource(new URL("../app/globals.css", import.meta.url));
+const mobileSource = await readSource(new URL("../hooks/useIsMobile.ts", import.meta.url));
 // The sidebar's running poll (hooks/useSessionCatalog.ts).
-const catalogSource = await readFile(new URL("../hooks/useSessionCatalog.ts", import.meta.url), "utf8");
+const catalogSource = await readSource(new URL("../hooks/useSessionCatalog.ts", import.meta.url));
 
 const h = React.createElement;
 const SECOND = 1000;
@@ -724,8 +727,8 @@ test("a tooltip holds the view still: the mouse on a titled element freezes what
 });
 
 test("the Debug button only toggles its panel, left of the session stats", () => {
-  const button = between(shellSource, "const renderDebugButton = (mobile: boolean) => {", "const renderMainFileToggle");
-  assert.match(button, /onClick=\{\(\) => toggleTopPanel\("debug", mobile\)\}/);
+  const button = between(shellSource, "const renderDebugButton = (mobile: boolean, inMoreMenu = false) => {", "const renderMainFileToggle");
+  assert.match(button, /onClick=\{\(\) => toggleTopPanel\("debug", mobile && !inMoreMenu\)\}/);
   assert.doesNotMatch(button, /handleSystemInfoToggle|sendAgentCommand|fetch\(|setSessionKey|loadSession|systemInfoLoaderRef/);
   assert.match(button, /aria-label=\{translate\("debug\.title"\)\}/);
   assert.match(button, /aria-pressed=\{open\}/);
@@ -741,9 +744,13 @@ test("the Debug button only toggles its panel, left of the session stats", () =>
   const stats = between(shellSource, "const renderSessionStatsButton = (mobile: boolean) => {", "const renderDebugButton");
   assert.match(stats, /\n\s*marginLeft: 0,/);
   assert.match(shellSource, /marginLeft: !mobile && !showChat \? "auto" : 0,/);
-  // Phones: before the stats on a wide one, in the "more" overlay on a narrow one.
-  assert.match(shellSource, /\{!isNarrowMobile && renderChatToolbarActions\(true\)\}\s*\{!isNarrowMobile && renderDebugButton\(true\)\}\s*\{renderSessionStatsButton\(true\)\}/);
-  assert.match(shellSource, /\{renderChatToolbarActions\(true\)\}\s*\{renderDebugButton\(true\)\}\s*<\/div>/);
+  // Phones keep the high-value controls in the bar; secondary actions are a popover below it.
+  assert.match(shellSource, /\{isNarrowMobile && renderAgentsButton\(true\)\}/);
+  assert.match(shellSource, /\{renderSessionStatsButton\(true\)\}\s*\{renderMinimapToggle\(true\)\}\s*\{renderMainFileToggle\(true\)\}/);
+  assert.match(shellSource, /className="mobile-toolbar-menu motion-open-down"/);
+  assert.match(shellSource, /\{renderChatToolbarActions\(true, true\)}\s*\{renderDebugButton\(true, true\)}\s*<\/div>/);
+  assert.doesNotMatch(shellSource, /const covered = mobile && isNarrowMobile && mobileToolbarMoreOpen;/);
+  assert.match(mobileSource, /NARROW_MOBILE_QUERY = "\(max-width: 640px\)"/);
 });
 
 test("Escape with focus in the panel gives it back to the panel's button, after the panel left the page", () => {
@@ -773,9 +780,16 @@ test("the sidebar's running poll records its request alone, not the session-list
   assert.match(poll, /\} finally \{[^]*?noteRunningPoll\(startedAt, outcome, httpStatus, answeredAt\);\s*\}/);
 });
 
-test("the narrow phone's more overlay scrolls the buttons it cannot fit instead of clipping the last", () => {
-  const overlay = between(shellSource, 'data-mobile-toolbar-actions="true"', "{renderChatToolbarActions(true)}");
-  assert.match(overlay, /overflowX: "auto",\s*overflowY: "hidden",\s*scrollbarWidth: "none",/);
+test("the narrow phone's More control opens a non-shrinking popover below the top bar", () => {
+  assert.match(shellSource, /flex: mobile \? "0 0 auto" : undefined,/);
+  const stats = between(shellSource, "const renderSessionStatsButton = (mobile: boolean) => {", "const renderDebugButton");
+  assert.match(stats, /flexShrink: 0,/);
+  assert.match(stats, /fontVariantNumeric: "tabular-nums"/);
+  assert.match(shellCss, /\.mobile-toolbar-menu \{[^}]*position: fixed;[^}]*z-index: 500;/);
+  assert.match(shellCss, /\.mobile-toolbar-menu \{[^}]*right: max\(8px, env\(safe-area-inset-right\)\);/);
+  assert.match(shellCss, /\.mobile-toolbar-menu-actions \{[^}]*flex-direction: column;/);
+  assert.match(shellCss, /@media \(max-width: 640px\) \{[^}]*\.mobile-session-stats \{[^}]*width: var\(--top-bar-height\);[^}]*height: var\(--top-bar-height\);[^}]*border-radius: 50%;/);
+  assert.doesNotMatch(shellSource, /left: `calc\(2 \* \$\{TOP_BAR_ICON_BUTTON_SIZE\}\)`/);
 });
 
 test("AppShell reads the chat's reader through its toolbar feed and keeps the panel open across session switches", () => {

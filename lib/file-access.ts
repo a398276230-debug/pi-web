@@ -1,6 +1,7 @@
 import { getAdditionalAllowedRoots, normalizeSlashes } from "./allowed-roots";
 import { isExistingPathWithinRoots, isPathWithinRoots } from "./path-security";
 import { listAllSessions } from "./session-reader";
+import { isGlobalAllowEnabled } from "./global-allow";
 export { allowFileRoot, normalizeSlashes } from "./allowed-roots";
 export { isWindowsAbsolutePath } from "./paths";
 
@@ -36,11 +37,13 @@ export async function getAllowedFileRoots(): Promise<Set<string>> {
 
 /** Authorize a path lexically, without touching the filesystem. */
 export function isFilePathAllowed(target: string, allowedRoots: Set<string>): boolean {
+  if (isGlobalAllowEnabled()) return !target.replaceAll("\\", "/").split("/").includes("..");
   return isPathWithinRoots(target, allowedRoots);
 }
 
 /** Authorize an existing path after resolving symbolic links. */
 export function isExistingFilePathAllowed(target: string, allowedRoots: Set<string>): boolean {
+  if (isGlobalAllowEnabled()) return !target.replaceAll("\\", "/").split("/").includes("..");
   return isExistingPathWithinRoots(target, allowedRoots);
 }
 

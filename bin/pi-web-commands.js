@@ -80,9 +80,18 @@ async function runCommand(options, {
       return 0;
     case "status": {
       const running = await list();
-      log(running.length === 0
-        ? "No pi-web server is running."
-        : `Running pi-web servers:\n${running.map(records.formatRunRecord).join("\n")}`);
+      if (options.json) {
+        log(JSON.stringify(running.map((record) => ({
+          running: true,
+          url: record.url,
+          port: record.port,
+          pid: record.pid,
+        }))));
+      } else {
+        log(running.length === 0
+          ? "No pi-web server is running."
+          : `Running pi-web servers:\n${running.map(records.formatRunRecord).join("\n")}`);
+      }
       return 0;
     }
     case "stop":

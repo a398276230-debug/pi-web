@@ -18,6 +18,7 @@ import type {
 } from "@/lib/types";
 import type { FileLinkTarget } from "@/lib/file-links";
 import { normalizeCustomPanelLines, stripAnsi } from "@/lib/ansi";
+import { splitWidgetsByPlacement } from "@/lib/extension-widget-display";
 import { splitNoticeLinks, splitNoticeText } from "@/lib/notice-text";
 import { EXTENSION_DIALOG_BASE_WIDTH, fitExtensionDialogWidth } from "@/lib/extension-dialog-fit";
 import { applyTerminalModifiers, terminalExtraKeySequence, type TerminalExtraKey } from "@/lib/terminal-extra-keys";
@@ -53,6 +54,7 @@ import { EntryLabelMark } from "./EntryLabel";
 import { MobileMinimap } from "./MobileMinimap";
 import { QuoteSelectionPopover } from "./QuoteSelectionPopover";
 import { ExtensionHeader, ExtensionStatusBar } from "./ExtensionStatusBar";
+import { ExtensionWidgetShelf } from "./ExtensionWidgetShelf";
 import { AnsiText } from "./AnsiText";
 import { CloseIcon } from "./SidebarIcons";
 import { TerminalExtraKeys, useTerminalExtraKeysVisible, useTerminalModifiers } from "./TerminalExtraKeys";
@@ -270,7 +272,7 @@ function ProcessDetailsGroup({ messageCount, toolCallCount, durationMs, cost, ca
     if (reveal) setExpanded(true);
   }, [reveal]);
   // The chevron already says this folds; the words stay in the accessible name.
-  const parts = [`${messageCount} ${t(messageCount === 1 ? "chat.message" : "chat.messages")}`];
+  const parts = [`${messageCount} ${t(messageCount === 1 ? "chat.step" : "chat.steps")}`];
   if (toolCallCount > 0) parts.push(`${toolCallCount} ${t(toolCallCount === 1 ? "chat.toolCall" : "chat.toolCalls")}`);
   if (durationMs !== undefined) parts.push(t("chat.turnDuration", { time: formatTurnDuration(durationMs) }));
   // Folded, the cost of the steps inside is added up here (#1768); open, each shows under its step.
@@ -290,7 +292,7 @@ function ProcessDetailsGroup({ messageCount, toolCallCount, durationMs, cost, ca
         <button
           type="button"
           aria-expanded={expanded || reveal}
-          aria-label={[t("chat.processDetails"), ...parts, ...(cacheMissText ? [cacheMissText] : [])].join(" · ")}
+          aria-label={[t("chat.processDetails"), ...parts, t("subagent.status.completed"), ...(cacheMissText ? [cacheMissText] : [])].join(" · ")}
           onClick={() => {
             if (expanded) holdPlace();
             setExpanded((v) => !v);
@@ -319,6 +321,11 @@ function ProcessDetailsGroup({ messageCount, toolCallCount, durationMs, cost, ca
             {/* Each part keeps its own direction: in Arabic a count would otherwise land beside the cost. */}
             {parts.map((part, index) => <Fragment key={index}>{index > 0 && " · "}<bdi>{part}</bdi></Fragment>)}
             {cacheMissText && <span style={{ color: TRANSCRIPT_NOTICE_WARNING_COLOR }}>{` · ${cacheMissText}`}</span>}
+          </span>
+          {/* A fold only ever holds a finished turn: the live one renders unfolded, so its steps
+              show their own running state instead of hiding behind this. */}
+          <span style={{ flexShrink: 0, color: "var(--success)" }}>
+            {t("subagent.status.completed")}
           </span>
         </button>
       </div>
@@ -1107,6 +1114,14 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
     ? (modelThinkingLevelMaps[`${displayModelValue.provider}:${displayModelValue.modelId}`] ?? null)
     : null;
 
+  // Split by the placement the extension asked for. The TUI honours it; the web
+  // used to draw every widget under the composer, which put a task list on the
+  // wrong side of the input box.
+  const { above: extensionWidgetsAboveEditor, below: extensionWidgetsBelowEditor } = useMemo(
+    () => splitWidgetsByPlacement(extensionWidgets),
+    [extensionWidgets],
+  );
+
   // Nothing can be sent without a model: while the providers show, they are the page's one step.
   const chatInputElement = offerProviders ? null : (
     <ChatInput
@@ -1676,12 +1691,20 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
             </div>
           </div>
         )}
+        {/* Above-editor widgets sit where the TUI puts them: over the box you
+            type in, not under it. */}
+        {extensionWidgetsAboveEditor.length > 0 && (
+          <ExtensionWidgetShelf
+            widgets={extensionWidgetsAboveEditor}
+            style={{ padding: "0 16px 8px", paddingRight: isMobile ? 16 : 52 }}
+          />
+        )}
         {chatInputElement}
         {/* The status shelf ends at the minimap's rail, as the composer does. */}
         <div style={{ flexShrink: 0, minWidth: 0, marginRight: showsMinimapRail ? CHAT_MINIMAP_WIDTH : 0 }}>
           <ExtensionStatusBar
             statuses={extensionStatuses}
-            widgets={extensionWidgets}
+            widgets={extensionWidgetsBelowEditor}
             footer={extensionFooter}
             onFooterResize={resizeExtensionFooter}
             onCommand={handleSend}

@@ -96,6 +96,7 @@ import { PRESET_READ_ONLY } from "@/lib/tool-presets";
 import { createSideChat, deleteFamilyMember } from "@/lib/side-chat-client";
 import { sideChatHit } from "@/lib/session-search-hit";
 import { getAgentStripMembers, getAgentsBadge, getSessionFamily, isHiddenRelation, sideChatTitle } from "@/lib/session-family";
+import { projectNameOf } from "@/lib/session-tree";
 import { getLastSettingsSection, settingsSectionRequiresProject, type ModelsSettingsTarget, type SettingsSection } from "@/lib/settings-navigation";
 import { focusIfLost } from "@/lib/stacked-dialog";
 import { closesOnOutsidePress, createTopPanelEscapeListener, isPressOutside, type TopPanel } from "@/lib/top-panel-dismiss";
@@ -248,8 +249,8 @@ export function AppShell() {
   // otherwise the button opens and closes the switcher there as before.
   const [agentStripLocked, setAgentStripLocked] = useState(loadAgentStripLocked);
   const agentStripMembers = useMemo(
-    () => getAgentStripMembers(activeSessionFamily, selectedSession?.id, agentStripLocked),
-    [activeSessionFamily, selectedSession?.id, agentStripLocked],
+    () => getAgentStripMembers(activeSessionFamily, selectedSession?.id, agentStripLocked || isMobile),
+    [activeSessionFamily, selectedSession?.id, agentStripLocked, isMobile],
   );
   // The Agents button on screen (one of its places at a time): focus goes back to it when the
   // switcher closes on a pick or the strip leaves under the keyboard.
@@ -450,6 +451,10 @@ export function AppShell() {
     () => EMPTY_CHAT_TOOLBAR_STATE,
   );
   const sessionHasBranches = hasSessionBranches(branchTree);
+  // The chat's own stream says at once that this session is working; the running poll only
+  // catches up within its interval, and a short run can be over before it ever does.
+  const selectedSessionWorking = branchSwitchLocked
+    || Boolean(selectedSession && runningSessionIds.has(selectedSession.id));
 
   const handleBranchLeafChange = useCallback((leafId: string | null) => {
     toolbarFeedRef.current?.changeLeaf(leafId);
@@ -523,7 +528,7 @@ export function AppShell() {
   ) => {
     if (isMobile) setSidebarOpen(false);
     setActiveTopPanel((cur) => cur === panel ? null : panel);
-    if (isMobile && isNarrowMobile && keepMobileToolbarOpen) setMobileToolbarMoreOpen(true);
+    if (isMobile && isNarrowMobile) setMobileToolbarMoreOpen(keepMobileToolbarOpen);
   }, [isMobile, isNarrowMobile]);
 
   // The open panel closes on a press outside the top bar (Debug excepted) and on an Escape nothing
@@ -2140,15 +2145,18 @@ export function AppShell() {
     </button>
   );
 
-  const renderChatToolbarActions = (mobile: boolean) => {
+  const renderChatToolbarActions = (mobile: boolean, inMoreMenu = false) => {
     if (!mobile && !showChat) return null;
     return (
-      <div style={{ display: "flex", alignItems: "stretch", height: "100%" }}>
+      <div
+        className={inMoreMenu ? "mobile-toolbar-menu-actions" : undefined}
+        style={{ display: "flex", alignItems: "stretch", height: "100%" }}
+      >
         <button
           type="button"
           onClick={() => {
             handleViewFullHistory();
-            if (mobile && isNarrowMobile) setMobileToolbarMoreOpen(true);
+            if (inMoreMenu) setMobileToolbarMoreOpen(false);
           }}
           disabled={!selectedSession}
           title={selectedSession ? translate("history.full") : translate("history.unsaved")}
@@ -2202,7 +2210,7 @@ export function AppShell() {
             <path d="M3 3v5h5" />
             <path d="M12 7v5l3 2" />
           </svg>
-          {!mobile && <span className="top-bar-label">{translate("history.label")}</span>}
+          {(!mobile || inMoreMenu) && <span className="top-bar-label">{translate("history.label")}</span>}
         </button>
         {(() => {
           // 上下文压缩后当前消息可能不再包含 user 消息，需同时参考会话文件的消息总数。
@@ -2233,7 +2241,7 @@ export function AppShell() {
               type="button"
               onClick={() => {
                 void handleAutoName();
-                if (mobile && isNarrowMobile) setMobileToolbarMoreOpen(true);
+                if (inMoreMenu) setMobileToolbarMoreOpen(false);
               }}
               disabled={disabled}
               title={title}
@@ -2277,7 +2285,7 @@ export function AppShell() {
                   <path d="M6 4V2M5 3H3M19 19v3M17.5 20.5h3" />
                 </svg>
               )}
-              {!mobile && <span className="top-bar-label">{label}</span>}
+              {(!mobile || inMoreMenu) && <span className="top-bar-label">{label}</span>}
             </button>
           );
         })()}
@@ -2288,7 +2296,7 @@ export function AppShell() {
           <button
             type="button"
             data-top-panel-button="branches"
-            onClick={() => toggleTopPanel("branches", mobile)}
+            onClick={() => toggleTopPanel("branches", mobile && !inMoreMenu)}
             title={translate("i18n.branches")}
             aria-label={translate("i18n.branches")}
             aria-pressed={activeTopPanel === "branches"}
@@ -2315,14 +2323,14 @@ export function AppShell() {
               <circle cx="6" cy="18" r="3" />
               <path d="M18 9a9 9 0 0 1-9 9" />
             </svg>
-            {!mobile && <span className="top-bar-label">{translate("i18n.branches")}</span>}
+            {(!mobile || inMoreMenu) && <span className="top-bar-label">{translate("i18n.branches")}</span>}
           </button>
         )}
         <button
           ref={systemBtnRef}
           type="button"
           data-top-panel-button="system"
-          onClick={() => handleSystemInfoToggle("system", mobile)}
+          onClick={() => handleSystemInfoToggle("system", mobile && !inMoreMenu)}
           disabled={mobile && !showChat}
           title={translate("system.prompt")}
           aria-label={translate("system.prompt")}
@@ -2338,6 +2346,7 @@ export function AppShell() {
             cursor: mobile && !showChat ? "not-allowed" : "pointer",
             color: activeTopPanel === "system" ? "var(--text)" : "var(--text-muted)",
             opacity: mobile && !showChat ? 0.45 : 1,
+            flexShrink: 0,
             fontSize: 11, whiteSpace: "nowrap",
           }}
           onMouseEnter={(event) => {
@@ -2355,12 +2364,12 @@ export function AppShell() {
             <line x1="8" y1="13" x2="16" y2="13" />
             <line x1="8" y1="17" x2="13" y2="17" />
           </svg>
-          {!mobile && <span className="top-bar-label">{translate("system.label")}</span>}
+          {(!mobile || inMoreMenu) && <span className="top-bar-label">{translate("system.label")}</span>}
         </button>
         <button
           type="button"
           data-top-panel-button="tools"
-          onClick={() => handleSystemInfoToggle("tools", mobile)}
+          onClick={() => handleSystemInfoToggle("tools", mobile && !inMoreMenu)}
           disabled={mobile && !showChat}
           title={translate("tools.title")}
           aria-label={translate("tools.title")}
@@ -2376,6 +2385,7 @@ export function AppShell() {
             cursor: mobile && !showChat ? "not-allowed" : "pointer",
             color: activeTopPanel === "tools" ? "var(--text)" : "var(--text-muted)",
             opacity: mobile && !showChat ? 0.45 : 1,
+            flexShrink: 0,
             fontSize: 11, whiteSpace: "nowrap",
           }}
           onMouseEnter={(event) => {
@@ -2390,7 +2400,7 @@ export function AppShell() {
           <svg width={mobile ? 16 : 12} height={mobile ? 16 : 12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: systemTools?.some((tool) => tool.active) ? "var(--accent)" : "var(--text-dim)", flexShrink: 0 }} aria-hidden="true">
             <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z" />
           </svg>
-          {!mobile && <span className="top-bar-label">{translate("tools.label")}</span>}
+          {(!mobile || inMoreMenu) && <span className="top-bar-label">{translate("tools.label")}</span>}
         </button>
       </div>
     );
@@ -2429,7 +2439,6 @@ export function AppShell() {
       tooltipParts.push(`${translate("session.context")}: ${percent !== null ? `${percent.toFixed(1)}%` : "?"} / ${contextUsage.contextWindow.toLocaleString(locale)}`);
     }
     const tooltip = tooltipParts.join("  |  ");
-    const covered = mobile && isNarrowMobile && mobileToolbarMoreOpen;
     const hasMobileValues = Boolean(
       (tokens && (tokens.input > 0 || tokens.output > 0))
       || costText
@@ -2444,28 +2453,26 @@ export function AppShell() {
         type="button"
         data-top-panel-button="session"
         onClick={() => toggleTopPanel("session")}
-        disabled={!showChat || covered}
-        tabIndex={covered ? -1 : undefined}
+        disabled={!showChat}
         title={tooltip || translate("session.title")}
         aria-label={translate("session.title")}
         aria-pressed={activeTopPanel === "session"}
-        aria-hidden={covered ? true : undefined}
         className={mobile ? "mobile-session-stats" : undefined}
         data-mobile-toolbar-stats={mobile ? "true" : undefined}
         style={{
           // The Debug button before it takes the free space (renderDebugButton).
           marginLeft: 0,
           display: "flex", alignItems: "center",
+          flex: mobile ? "0 0 auto" : undefined,
           ...(mobile
-            ? { flex: 1, justifyContent: "flex-end", gap: 7 }
+            ? { justifyContent: "flex-end", gap: 7 }
             : { flexFlow: "row-reverse wrap", alignContent: "flex-start", columnGap: 10 }),
           minWidth: 0,
+          flexShrink: 0,
           paddingLeft: mobile ? 6 : 12,
           paddingRight: mobile ? 6 : 12,
-          height: "100%",
+          height: mobile ? TOP_BAR_ICON_BUTTON_SIZE : "100%",
           overflow: "hidden",
-          visibility: covered ? "hidden" : "visible",
-          pointerEvents: covered ? "none" : "auto",
           background: activeTopPanel === "session" ? "var(--bg-selected)" : "none",
           border: "none",
           borderTop: activeTopPanel === "session" ? "2px solid var(--accent)" : "2px solid transparent",
@@ -2474,7 +2481,7 @@ export function AppShell() {
           fontVariantNumeric: "tabular-nums",
         }}
         onMouseEnter={(event) => {
-          if (showChat && !covered) event.currentTarget.style.color = "var(--text)";
+          if (showChat) event.currentTarget.style.color = "var(--text)";
         }}
         onMouseLeave={(event) => {
           event.currentTarget.style.color = activeTopPanel === "session" ? "var(--text)" : "var(--text-muted)";
@@ -2592,25 +2599,28 @@ export function AppShell() {
 
   // Icon only, right of the chat's actions; on a desktop it takes the bar's free space, so it
   // sits left of the session stats. It only opens or closes its panel: nothing is loaded here.
-  const renderDebugButton = (mobile: boolean) => {
+  const renderDebugButton = (mobile: boolean, inMoreMenu = false) => {
     if (!showChat) return null;
     const open = activeTopPanel === "debug";
     return (
       <button
         type="button"
         data-top-panel-button="debug"
-        onClick={() => toggleTopPanel("debug", mobile)}
+        onClick={() => toggleTopPanel("debug", mobile && !inMoreMenu)}
         title={translate("debug.title")}
         aria-label={translate("debug.title")}
         aria-pressed={open}
         style={{
           marginLeft: mobile ? 0 : "auto",
-          display: "flex", alignItems: "center", justifyContent: "center",
-          width: TOP_BAR_ICON_BUTTON_SIZE, height: "100%", padding: 0,
+          display: "flex", alignItems: "center", justifyContent: inMoreMenu ? "flex-start" : "center",
+          width: inMoreMenu ? "100%" : TOP_BAR_ICON_BUTTON_SIZE,
+          height: inMoreMenu ? TOP_BAR_ICON_BUTTON_SIZE : "100%",
+          padding: inMoreMenu ? "0 14px" : 0,
+          gap: inMoreMenu ? 10 : undefined,
           background: open ? "var(--bg-selected)" : "none",
           border: "none",
           borderTop: open ? "2px solid var(--accent)" : "2px solid transparent",
-          ...(mobile ? { borderRight: "1px solid var(--border)" } : { borderLeft: "1px solid var(--border)" }),
+          ...(mobile ? { borderRight: inMoreMenu ? "none" : "1px solid var(--border)" } : { borderLeft: "1px solid var(--border)" }),
           color: open ? "var(--text)" : "var(--text-muted)",
           cursor: "pointer", flexShrink: 0,
         }}
@@ -2627,21 +2637,18 @@ export function AppShell() {
           <path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6zM12 20v-9" />
           <path d="M6.5 9C4.6 8.8 3 7.1 3 5M6 13H2M3 21c0-2.1 1.7-3.9 3.8-4M21 5c0 2.1-1.6 3.8-3.5 4M22 13h-4M17.2 17c2.1.1 3.8 1.9 3.8 4" />
         </svg>
+        {inMoreMenu && <span>{translate("debug.title")}</span>}
       </button>
     );
   };
 
   const renderMainFileToggle = (mobile: boolean) => {
-    const covered = mobile && isNarrowMobile && mobileToolbarMoreOpen;
     return (
       <button
         type="button"
         onClick={handleRightPanelToggle}
-        disabled={covered}
-        tabIndex={covered ? -1 : undefined}
         aria-controls="file-panel"
         aria-expanded={rightPanelOpen}
-        aria-hidden={covered ? true : undefined}
         title={rightPanelOpen ? translate("files.hidePanel") : translate("files.showPanel")}
         aria-label={rightPanelOpen ? translate("files.hidePanel") : translate("files.showPanel")}
         data-mobile-toolbar-file={mobile ? "true" : undefined}
@@ -2650,14 +2657,12 @@ export function AppShell() {
           marginLeft: !mobile && !showChat ? "auto" : 0,
           display: "flex", alignItems: "center", justifyContent: "center",
           width: TOP_BAR_ICON_BUTTON_SIZE, height: TOP_BAR_ICON_BUTTON_SIZE, padding: 0,
-          visibility: covered ? "hidden" : "visible",
-          pointerEvents: covered ? "none" : "auto",
           background: rightPanelOpen ? "var(--bg-selected)" : "none",
           border: "none", borderLeft: "1px solid var(--border)",
           color: rightPanelOpen ? "var(--text)" : "var(--text-muted)",
           cursor: "pointer", flexShrink: 0,
         }}
-        onMouseEnter={(event) => { if (!covered) event.currentTarget.style.color = "var(--text)"; }}
+        onMouseEnter={(event) => { event.currentTarget.style.color = "var(--text)"; }}
         onMouseLeave={(event) => { event.currentTarget.style.color = rightPanelOpen ? "var(--text)" : "var(--text-muted)"; }}
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -2670,26 +2675,21 @@ export function AppShell() {
   // On a phone the minimap opens a full-screen list, next to the file panel toggle.
   const renderMinimapToggle = (mobile: boolean) => {
     if (!mobile) return null;
-    const covered = isNarrowMobile && mobileToolbarMoreOpen;
     const unavailable = !showChat || !hasTurns;
-    const disabled = covered || unavailable;
+    const disabled = unavailable;
     return (
       <button
         type="button"
         onClick={handleMinimapToggle}
         disabled={disabled}
-        tabIndex={covered ? -1 : undefined}
         aria-controls="chat-minimap-panel"
         aria-expanded={mobileMinimapOpen}
-        aria-hidden={covered ? true : undefined}
         title={translate("chatMinimap.open")}
         aria-label={translate("chatMinimap.open")}
         data-mobile-toolbar-minimap="true"
         style={{
           display: "flex", alignItems: "center", justifyContent: "center",
           width: TOP_BAR_ICON_BUTTON_SIZE, height: TOP_BAR_ICON_BUTTON_SIZE, padding: 0,
-          visibility: covered ? "hidden" : "visible",
-          pointerEvents: covered ? "none" : "auto",
           background: mobileMinimapOpen ? "var(--bg-selected)" : "none",
           border: "none", borderLeft: "1px solid var(--border)",
           color: unavailable ? "var(--text-dim)" : mobileMinimapOpen ? "var(--text)" : "var(--text-muted)",
@@ -2798,6 +2798,49 @@ export function AppShell() {
               </svg>
             )}
           </button>
+          {/* A phone shows what it is looking at here: the session, the folder it runs in, and
+              whether it is still working. The sidebar that carries this on a desktop is a drawer. */}
+          {isMobile && showChat && (
+            <div
+              data-mobile-title="true"
+              style={{
+                flex: 1,
+                minWidth: 0,
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "center",
+                gap: 1,
+                padding: "0 10px",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                {selectedSession && selectedSessionWorking && (
+                  <span
+                    role="status"
+                    aria-label={translate("sidebar.agentRunning")}
+                    title={translate("sidebar.agentRunning")}
+                    style={{
+                      width: 7,
+                      height: 7,
+                      borderRadius: "50%",
+                      background: "var(--warning)",
+                      flexShrink: 0,
+                    }}
+                  />
+                )}
+                <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 13, color: "var(--text)" }}>
+                  {selectedSession
+                    ? (selectedSession.name?.trim() || selectedSession.firstMessage?.trim() || translate("sidebar.new"))
+                    : translate("sidebar.new")}
+                </span>
+              </div>
+              {(selectedSession?.cwd || effectiveNewSessionCwd) && (
+                <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 11, color: "var(--text-muted)" }}>
+                  {projectNameOf(selectedSession?.cwd || effectiveNewSessionCwd || "")}
+                </span>
+              )}
+            </div>
+          )}
           {isMobile && (
             <div
               ref={mobileToolbarRef}
@@ -2806,7 +2849,7 @@ export function AppShell() {
                 position: "relative",
                 display: "flex",
                 alignItems: "stretch",
-                flex: 1,
+                flexShrink: 0,
                 minWidth: 0,
                 height: "100%",
               }}
@@ -2843,8 +2886,6 @@ export function AppShell() {
                   )}
                 </button>
               )}
-              {!isNarrowMobile && renderChatToolbarActions(true)}
-              {!isNarrowMobile && renderDebugButton(true)}
               {renderSessionStatsButton(true)}
               {renderMinimapToggle(true)}
               {renderMainFileToggle(true)}
@@ -2854,27 +2895,10 @@ export function AppShell() {
                   role="toolbar"
                   aria-label={translate("chat.moreControls")}
                   data-mobile-toolbar-actions="true"
-                  style={{
-                    position: "absolute",
-                    top: 0,
-                    right: 0,
-                    bottom: 0,
-                    // Right of the Agents and More buttons, which stay in place.
-                    left: `calc(2 * ${TOP_BAR_ICON_BUTTON_SIZE})`,
-                    zIndex: 20,
-                    display: "flex",
-                    alignItems: "stretch",
-                    // More buttons than a 320px phone fits (the Debug button made seven): scroll, never clip.
-                    overflowX: "auto",
-                    overflowY: "hidden",
-                    scrollbarWidth: "none",
-                    background: "color-mix(in srgb, var(--bg-panel) 94%, var(--bg))",
-                    boxShadow: "4px 0 18px rgba(0,0,0,0.12)",
-                    backdropFilter: "blur(10px)",
-                  }}
+                  className="mobile-toolbar-menu motion-open-down"
                 >
-                  {renderChatToolbarActions(true)}
-                  {renderDebugButton(true)}
+                  {renderChatToolbarActions(true, true)}
+                  {renderDebugButton(true, true)}
                 </div>
               )}
             </div>

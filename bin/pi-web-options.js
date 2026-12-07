@@ -33,7 +33,7 @@ function normalizePort(value) {
 // bare `pi-web [options]` still starts the server.
 const COMMAND_OPTIONS = {
   version: {},
-  status: {},
+  status: { json: { type: "boolean" } },
   stop: { port: { type: "string", short: "p" } },
   open: { port: { type: "string", short: "p" } },
   update: { check: { type: "boolean" } },
@@ -46,7 +46,7 @@ Start the Pi Web UI server, or run one of the commands below.
 
 Commands:
   version                    Print the installed Pi Web version (also -v, --version)
-  status                     List running Pi Web servers
+  status [--json]            List running Pi Web servers
   stop [--port <port>]       Stop a running server
   open [--port <port>]       Open a running server in the browser
   update [--check]           Update a global npm install to the latest version
@@ -63,6 +63,7 @@ Environment:
   PI_WEB_NO_OPEN             Set to 1/true/yes/on to disable browser open
   PI_WEB_APP_NAME            PWA manifest name (trimmed; default Pi Web)
   PI_WEB_PASSWORD            Enable browser password login and API Basic Auth
+  PI_WEB_GLOBAL_ALLOW        Set to 1 to allow authenticated users to access any project folder; overrides ~/.pi/agent/pi-web.json globalAllow
   PI_WEB_ALLOWED_HOSTS       Extra exact proxy/custom hostnames, comma-separated
   PI_WEB_FRAME_ANCESTORS     Other origins allowed to embed Pi Web in an iframe, comma-separated
   PI_WEB_SKIP_VERSION_CHECK  Set to 1 to disable Pi Web update checks
@@ -104,6 +105,7 @@ function parseCommandLine(args = process.argv.slice(2), env = process.env) {
     help: false,
     port: values.port === undefined ? undefined : normalizePort(values.port),
     check: values.check === true,
+    json: values.json === true,
   };
 }
 

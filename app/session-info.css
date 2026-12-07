@@ -95,6 +95,9 @@
   }
 }
 @media (max-width: 640px) {
+  .session-info-popover::after {
+    display: none;
+  }
   .sidebar-overlay-backdrop.sidebar-mobile-pending {
     opacity: 0 !important;
     pointer-events: none !important;

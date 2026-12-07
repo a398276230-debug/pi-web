@@ -1745,6 +1745,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         const partialResult = event.partialResult as Partial<ToolResultMessage> | undefined;
         const content = partialResult?.content;
         // Live output for shells; for codemode, the calls its script has made so far.
+        // For Agent (built-in subagents), store partial details so the card shows live status.
         if ((name === "bash" || name === "powershell" || name === CODEMODE_TOOL_NAME) && Array.isArray(content)) {
           setActiveToolResults((prev) => {
             const next = new Map(prev);
@@ -1753,6 +1754,19 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
               toolCallId: id,
               toolName: name,
               content,
+              isError: partialResult?.isError,
+              details: partialResult?.details,
+            });
+            return next;
+          });
+        } else if (name === "Agent" && partialResult?.details) {
+          setActiveToolResults((prev) => {
+            const next = new Map(prev);
+            next.set(id, {
+              role: "toolResult",
+              toolCallId: id,
+              toolName: name,
+              content: Array.isArray(content) ? content : [],
               isError: partialResult?.isError,
               details: partialResult?.details,
             });
