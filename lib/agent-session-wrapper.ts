@@ -15,6 +15,13 @@ import { invalidateModelsCache } from "./models-cache";
 import { invalidateModelRuntimeWithExtensions } from "./model-runtime";
 import { findDeferredModel } from "./deferred-provider-models";
 import { isBlockingExtensionUiRequest } from "./extension-ui-queue";
+import {
+  readRpivTodoState,
+  RPIV_TODO_WIDGET_KEY,
+  rpivTodoStateFromToolResult,
+  rpivTodoWidget,
+  withRpivTodoWidget,
+} from "./rpiv-todo-compat";
 import { createProjectCommandBashOperations } from "./project-command-env";
 import {
   cacheSessionPath,
@@ -803,6 +810,10 @@ export class AgentSessionWrapper {
         ? liveToolExecutionEvent(event, this.activeToolEvents.size > 0
           || (!this.inner.agent.signal?.aborted && this.pendingParallelToolCalls.size > 0))
         : event;
+      if (event.type === "tool_execution_end" && event.toolName === "todo" && !event.isError) {
+        const todoState = rpivTodoStateFromToolResult(event.result);
+        if (todoState) this.emitRpivTodoFallback(todoState);
+      }
       this.emit(
         liveEvent.type === "message_end" ? this.withTranscriptNotices(liveEvent)
           : liveEvent.type === "agent_settled" ? this.withSubagentsActive(this.withRunFailed(liveEvent))
@@ -1393,6 +1404,20 @@ export class AgentSessionWrapper {
     }, this.awaitingInputPushDelayMs);
     timer.unref?.();
     this.awaitingInputPushes.set(request.id, timer);
+  }
+
+  /** rpiv-todo's single-foreground overlay cannot follow Pi Web's multiple sessions. */
+  private emitRpivTodoFallback(state: Parameters<typeof rpivTodoWidget>[0]): void {
+    if (this.ui.getExtensionWidgets().some((widget) => widget.key === RPIV_TODO_WIDGET_KEY)) return;
+    const widget = rpivTodoWidget(state);
+    this.emitPiWeb({
+      type: "extension_ui_request",
+      id: randomUUID(),
+      method: "setWidget",
+      widgetKey: RPIV_TODO_WIDGET_KEY,
+      widgetLines: widget?.lines,
+      widgetPlacement: "aboveEditor",
+    });
   }
 
   /** An event pi-web adds to pi's own, in the shape the browser reads (`lib/agent-events.ts`). */
@@ -2188,7 +2213,12 @@ export class AgentSessionWrapper {
       systemPrompt: this.exactSystemPrompt?.() ?? (this.inner.agent.state?.systemPrompt || this.inner.systemPrompt || ""),
       thinkingLevel: this.inner.agent.state?.thinkingLevel ?? "off",
       extensionStatuses: this.ui.getExtensionStatuses(),
-      extensionWidgets: this.ui.getExtensionWidgets(),
+      extensionWidgets: withRpivTodoWidget(
+        this.ui.getExtensionWidgets(),
+        readRpivTodoState(typeof this.inner.sessionManager.getBranch === "function"
+          ? this.inner.sessionManager.getBranch()
+          : this.inner.sessionManager.getEntries?.() ?? []),
+      ),
       extensionFooter: this.ui.getExtensionFooter(),
       extensionHeader: this.ui.getExtensionHeader(),
     };

@@ -37,7 +37,8 @@ test("moves the extension's trailing progress into the header's right slot", () 
     splitWidgetHeading("\u001b[1m任务列表\u001b[22m   \u001b[2m已完成 1/4\u001b[22m"),
     { title: "任务列表", progress: "已完成 1/4" },
   );
-  assert.deepEqual(splitWidgetHeading("Todos (0/2)"), { title: "Todos (0/2)", progress: null });
+  assert.deepEqual(splitWidgetHeading("Todos (0/2)"), { title: "Todos", progress: "0/2" });
+  assert.deepEqual(splitWidgetHeading("● Todos (1/3)"), { title: "Todos", progress: "1/3" });
 });
 
 test("spins the in-progress ring on first paint", () => {

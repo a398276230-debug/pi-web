@@ -33,6 +33,13 @@ import type { ExtensionWidgetItem } from "@/lib/types";
  */
 export function splitWidgetHeading(line: string): { title: string; progress: string | null } {
   const plain = stripAnsi(line).trim();
+  const counted = plain.match(/^(.*?)\s*\((\d+\s*\/\s*\d+)\)\s*$/);
+  if (counted) {
+    return {
+      title: counted[1].replace(/^[●○◐◓◑◒]\s*/, "").trim(),
+      progress: counted[2].replace(/\s/g, ""),
+    };
+  }
   const match = plain.match(/^(.*?)\s{2,}((?:已完成|完成|Completed?|Done)\s*\d+\s*\/\s*\d+)\s*$/i);
   if (!match) return { title: plain, progress: null };
   return { title: match[1].trim(), progress: match[2].trim() };
