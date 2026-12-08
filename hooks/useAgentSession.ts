@@ -2373,6 +2373,18 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           return complete({ handled: true, message: "Reloaded session resources" });
         }
 
+        case "restart": {
+          if (!sid) return complete({ handled: true, error: "No active session to restart" });
+          await sendAgentCommand(sid, { type: "restart" });
+          await Promise.all([
+            loadSession(sid, false, true),
+            loadTools(sid),
+            loadSlashCommands(),
+            loadModels(),
+          ]);
+          return complete({ handled: true, message: "Restarted agent process" });
+        }
+
         case "name": {
           if (!sid) return complete({ handled: true, error: "No active session to name" });
           if (!args) return complete({ handled: true, error: "Usage: /name <name>" });

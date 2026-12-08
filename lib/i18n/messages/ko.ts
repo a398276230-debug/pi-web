@@ -990,6 +990,7 @@ export const koLocale: LocalePlugin = {
     "chat.commandCompact": "대화 컨텍스트 요약·압축 (추가 지침 입력 가능)",
     "chat.commandAutoCompact": "자동 컨텍스트 압축 켜기/끄기",
     "chat.commandReload": "익스텐션, 스킬, 프롬프트 및 도구 다시 로드",
+    "chat.commandRestart": "에이전트 프로세스를 다시 시작하고 리소스 다시 로드",
     "chat.commandName": "현재 세션 이름 변경",
     "chat.commandSession": "세션 메시지, 토큰 및 비용 요약 보기",
     "chat.commandCopy": "마지막 어시스턴트 답변 복사",

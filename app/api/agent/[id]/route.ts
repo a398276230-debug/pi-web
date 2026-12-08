@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { resolveSessionPath } from "@/lib/session-reader";
-import { startRpcSession, getRpcSession, evictStaleRpcSession, setRpcSessionTools } from "@/lib/rpc-manager";
+import { startRpcSession, getRpcSession, restartRpcSession, evictStaleRpcSession, setRpcSessionTools } from "@/lib/rpc-manager";
 import { cwdMissingBody, missingCwdFromBody } from "@/lib/missing-cwd";
 import { EXTENSION_REPORTED_CODE } from "@/lib/agent-client";
 import { errorMessage, httpErrorStatus, refusal } from "@/lib/errors";
@@ -28,11 +28,15 @@ export async function POST(
     }
     const toolNames = requestedToolNames as string[] | undefined;
 
+    // Restart is manager-owned so shutdown and the replacement start serialize by session id.
+    if (body.type === "restart") {
+      const session = await restartRpcSession(id);
+      return NextResponse.json({ success: true, data: { sessionId: session.sessionId, restarted: true } });
+    }
     // A command that writes hangs its entry off the wrapper's leaf, so a wrapper the file has
     // moved past (the pi CLI appended to this session and quit) must go first: it would orphan
     // what the CLI wrote since, and the page would regress to the point it last wrote (#2075).
     evictStaleRpcSession(id, body.type);
-
     // Fast path: already-running session
     const existing = getRpcSession(id);
     if (body.type === "set_tools") {

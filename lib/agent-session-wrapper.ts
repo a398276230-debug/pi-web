@@ -651,6 +651,10 @@ export class AgentSessionWrapper {
       || this.manualCompactionWork.size > 0 || this.shellRunning);
   }
 
+  canRestart(): boolean {
+    return this.isAlive() && !this.isRunning() && this.activeMutatingCommands === 0;
+  }
+
   /**
    * True while an extension's blocking dialog is unanswered: select, confirm,
    * input, editor, or a custom overlay still open. The run is parked on a promise

@@ -48,7 +48,7 @@ import {
   sideRequestToolNames,
 } from "./side-session";
 import { createSideChatToolPolicyExtension } from "./side-tool-policy";
-import { createSubagentController, getLiveSubagentStatus } from "./subagent-runtime";
+import { createSubagentController, getLiveSubagentStatus, hasUnsettledSubagentRun } from "./subagent-runtime";
 import { isBuiltInSubagentsEnabled } from "./subagent-settings";
 import { resolveShellTools } from "./powershell-settings";
 import { CHAT_ONLY_RESOURCE_LOADER_OPTIONS, contextFilesSystemPrompt } from "./chat-only";
@@ -255,6 +255,37 @@ function trackStartingSession(cwd: string): () => void {
 
 export function getRpcSession(sessionId: string): AgentSessionWrapper | undefined {
   return getRegistry().get(sessionId);
+}
+
+/** Restart an idle persisted session while holding the same-id start lock throughout. */
+export async function restartRpcSession(sessionId: string): Promise<AgentSessionWrapper> {
+  const locks = getLocks();
+  if (locks.has(sessionId)) throw refusal("Session is starting or restarting", 409);
+  const existing = getRegistry().get(sessionId);
+  if (!existing?.isAlive()) throw refusal("Session is not available to restart", 409);
+  if (typeof existing.canRestart !== "function" || !existing.canRestart()) {
+    throw refusal("Cannot restart while the session is busy", 409);
+  }
+  if (hasUnsettledSubagentRun(sessionId)) throw refusal("Cannot restart while subagents are active", 409);
+  const sessionFile = existing.sessionFile;
+  if (!sessionFile || !existsSync(sessionFile)) throw refusal("Cannot restart an unsaved session", 409);
+
+  const restartLock = Promise.resolve().then(async () => {
+    // Recheck after acquiring the lock; activity may have arrived after the initial validation.
+    if (getRegistry().get(sessionId) !== existing || typeof existing.canRestart !== "function" || !existing.canRestart()) {
+      throw refusal("Cannot restart while the session is busy", 409);
+    }
+    if (hasUnsettledSubagentRun(sessionId)) throw refusal("Cannot restart while subagents are active", 409);
+    await existing.shutdown();
+    if (locks.get(sessionId) === restartLock) locks.delete(sessionId);
+    return startRpcSession(sessionId, sessionFile, undefined);
+  });
+  locks.set(sessionId, restartLock);
+  try {
+    return (await restartLock).session;
+  } finally {
+    if (locks.get(sessionId) === restartLock) locks.delete(sessionId);
+  }
 }
 
 /**

@@ -990,6 +990,7 @@ export const enMessages = {
   "chat.commandCompact": "Compress context, optionally with instructions",
   "chat.commandAutoCompact": "Toggle automatic context compaction in settings",
   "chat.commandReload": "Reload extensions, skills, prompts, and tools",
+  "chat.commandRestart": "Restart the agent process and reload resources",
   "chat.commandName": "Set the session display name",
   "chat.commandSession": "Show session message, token, and cost stats",
   "chat.commandCopy": "Copy the last assistant message",
