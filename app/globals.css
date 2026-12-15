@@ -1381,6 +1381,9 @@ button.extension-widget-trigger:focus-visible {
 .extension-widget-card {
   display: flex;
   flex-direction: column;
+  width: 100%;
+  max-width: var(--chat-content-max-width, 820px);
+  margin: 0 auto;
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--border);

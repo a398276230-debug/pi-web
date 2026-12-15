@@ -93,7 +93,9 @@ export function ExtensionWidgetShelf({
         const heading = splitWidgetHeading(widget.lines[0] ?? "");
         const hasHeading = widget.key === "rpiv-todos" && widget.lines.length > 0;
         const contentLines = hasHeading ? widget.lines.slice(1) : widget.lines;
-        const { lines, hidden } = visibleWidgetLines(contentLines);
+        const { lines, hidden } = hasHeading
+          ? { lines: contentLines, hidden: 0 }
+          : visibleWidgetLines(contentLines);
         const drawn = spinWidgetLines(lines, frame);
         return (
           <section key={widget.key} className={`extension-widget-card${collapsed ? " is-collapsed" : ""}`}>

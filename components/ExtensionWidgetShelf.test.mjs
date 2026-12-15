@@ -57,6 +57,15 @@ test("caps a long widget and says how many lines it hid", () => {
   assert.doesNotMatch(html, new RegExp(`line-${WIDGET_SHELF_MAX_LINES + 1}`));
 });
 
+test("keeps every todo row and lets the card body scroll", () => {
+  const lines = ["Todos (0/20)", ...Array.from({ length: 20 }, (_, index) => `○ task-${index + 1}`)];
+  const html = renderShelf([{ key: "rpiv-todos", placement: "aboveEditor", lines }]);
+
+  assert.match(html, /task-1/);
+  assert.match(html, /task-20/);
+  assert.doesNotMatch(html, /extension-widget-card-more/);
+});
+
 test("renders nothing when no widget asked for the space", () => {
   assert.equal(renderShelf([]), "");
 });
